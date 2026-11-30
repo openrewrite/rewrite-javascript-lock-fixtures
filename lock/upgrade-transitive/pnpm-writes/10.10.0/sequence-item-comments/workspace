@@ -1,0 +1,5 @@
+packages:
+  - apps/*
+  - libs/*
+overrides:
+  is-number: 7.0.0

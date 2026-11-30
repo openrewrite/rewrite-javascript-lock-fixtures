@@ -1,0 +1,10 @@
+packages:
+  - apps/*
+
+zz-list:
+  - - a
+    - b
+  - c
+
+overrides:
+  is-number: 7.0.0

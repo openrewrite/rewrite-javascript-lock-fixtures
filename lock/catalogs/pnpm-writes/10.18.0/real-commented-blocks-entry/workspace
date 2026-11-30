@@ -1,0 +1,10 @@
+packages:
+  - apps/*
+  - packages/*
+
+catalog:
+  is-number: 7.0.0
+  react: ^18.2.0
+
+onlyBuiltDependencies:
+  - esbuild
