@@ -1,0 +1,1 @@
+Add use-sync-external-store@1.2.0 (peer react) to packages/a while the workspace root depends on react17 (npm:react@^17.0.0) and packages/b on react@18.3.1, with packageManager pnpm@10.15.0: no root dependency has the peer's alias, so the peer takes the highest preferred version, react@18.3.1; from 10.15.1 the root's react17 provides it by name (pnpm/pnpm#9919).
