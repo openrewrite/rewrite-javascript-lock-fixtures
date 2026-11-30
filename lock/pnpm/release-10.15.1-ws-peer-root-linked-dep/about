@@ -1,0 +1,1 @@
+Add use-sync-external-store@1.2.0 (peer react) to packages/a while the workspace root depends on react workspace:* (packages/react, 17.0.2) and packages/b on react@18.3.1, with packageManager pnpm@10.15.1: the peer is hoisted as the root dependency's specifier, a link to packages/react (pnpm/pnpm#9919); 10.15.0 resolves react@17.0.2 from the registry.
