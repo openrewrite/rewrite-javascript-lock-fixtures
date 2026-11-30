@@ -1,0 +1,15 @@
+packages:
+  - apps/*
+zz-int: 10
+zz-plus: 5
+zz-float: 1.5
+zz-dot: 1
+zz-hex: 31
+zz-oct: 15
+zz-inf: -.inf
+zz-nan: .nan
+zz-true: true
+zz-false: false
+zz-minus-zero: 0
+overrides:
+  is-number: 7.0.0

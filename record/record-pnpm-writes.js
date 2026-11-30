@@ -6,7 +6,7 @@
 //
 // json:   pnpm config set --location=project --json <key> <config-set>, as the 10.34.6 cases were recorded (from
 //         10.15.0, which reads --json).
-// toggle: for a release without --json (10.8.0 to 10.14.x): the file holds the manifest config set would leave,
+// toggle: for a release without --json (10.7.0 to 10.14.x): the file holds the manifest config set would leave,
 //         dumped by @zkochan/js-yaml (which pnpm's js-yaml reads back as the same object), and pnpm writes it anew by
 //         config set and config delete of a setting the manifest does not hold. A case whose value is already in
 //         place keeps its file, which pnpm leaves too. 10.20.0 writes every case the same both ways.
