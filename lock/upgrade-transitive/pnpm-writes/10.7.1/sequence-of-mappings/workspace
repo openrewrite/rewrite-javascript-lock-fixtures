@@ -1,0 +1,8 @@
+packages:
+  - apps/*
+zz-items:
+  - name: b
+    value: 1
+  - a
+overrides:
+  is-number: 7.0.0

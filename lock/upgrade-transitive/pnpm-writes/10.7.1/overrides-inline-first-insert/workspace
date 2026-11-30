@@ -1,0 +1,4 @@
+overrides:
+  zzz: 1.0.0
+  is-number: 7.0.0
+strictPeerDependencies: false

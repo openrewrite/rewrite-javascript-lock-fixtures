@@ -1,0 +1,11 @@
+packages:
+  - apps/*
+
+overrides:
+  is-number: 7.0.0
+
+savePrefix: null
+
+zz-null: null
+
+zz-word: null

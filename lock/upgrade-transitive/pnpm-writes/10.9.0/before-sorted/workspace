@@ -1,0 +1,4 @@
+strictPeerDependencies: false
+
+overrides:
+  is-number: 7.0.0

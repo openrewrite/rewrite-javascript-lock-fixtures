@@ -1,0 +1,9 @@
+packages:
+  - apps/*
+
+zz-empty:
+  a: null
+  b: null
+
+overrides:
+  is-number: 7.0.0

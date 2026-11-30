@@ -43,6 +43,15 @@ A scenario's `releases` file and `release/<first>/` outcomes say what every othe
 writes. They are written by the release sweep in [`sweep/`](sweep/README.md), which replays each real release over
 the recorded scenarios against their own registry responses.
 
+## PNPM workspace manifest writes
+
+`lock/catalogs/pnpm-writes/<release>/` and `lock/upgrade-transitive/pnpm-writes/<release>/` hold how a pnpm release
+writes pnpm-workspace.yaml for a catalog entry or an override. `node record/record-pnpm-writes.js <release>
+/absolute/path/to/pnpm <json|toggle> [js-yaml path]` runs every 10.34.6 case again with that release: `json` from
+10.15.0, `toggle` for 10.7.0 to 10.14.x, which have no `config set --json` (its header says how). Catalog writes are
+recorded from 10.12.0 only; before, `pnpm add` and `pnpm update` write no catalog. 10.5.1 to 10.6.x write the file
+only through `pnpm approve-builds`, whose writes of every case match 10.7.1's.
+
 ## PNPM 10 full install verification
 
 `python3 record/verify-pnpm-installs.py <scenario> /absolute/path/to/pnpm` checks both the recorded baseline and

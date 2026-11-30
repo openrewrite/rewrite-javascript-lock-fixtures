@@ -1,0 +1,7 @@
+packages:
+  - apps/*
+
+zz-word: hello
+
+overrides:
+  is-number: 7.0.0

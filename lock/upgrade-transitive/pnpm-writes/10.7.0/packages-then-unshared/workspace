@@ -1,0 +1,5 @@
+packages:
+  - packages/*
+sharedWorkspaceLockfile: false
+overrides:
+  is-number: 7.0.0

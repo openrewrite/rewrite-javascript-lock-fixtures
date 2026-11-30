@@ -1,0 +1,11 @@
+packages:
+  - packages/*
+
+catalog: {}
+
+catalogs: {}
+
+overrides:
+  is-number: 7.0.0
+
+savePrefix: null

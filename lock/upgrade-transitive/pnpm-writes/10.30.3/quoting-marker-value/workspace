@@ -1,0 +1,5 @@
+packages:
+  - .
+
+overrides:
+  is-number: '---1'
