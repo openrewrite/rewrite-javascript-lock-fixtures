@@ -1,0 +1,60 @@
+{
+  "pnpm": "9.1.0",
+  "node": "v24.21.0",
+  "executableSha256": "2651efc8bc13e7d797dc8bb88b552eb5d657c700381db9aee587fdea5c5888d5",
+  "recordedAt": "2026-12-07T14:20:41.074175+00:00",
+  "commands": [
+    {
+      "phase": "before",
+      "mode": "frozen",
+      "command": [
+        "pnpm@9.1.0",
+        "install",
+        "--frozen-lockfile",
+        "--no-color"
+      ],
+      "exit": 0,
+      "inputsUnchanged": true,
+      "lockSha256": "dbd7b496dc314e2bf3f7b05bc1aa518571c7f3da90bfe4b2d263642ebcfc549d"
+    },
+    {
+      "phase": "before",
+      "mode": "normal",
+      "command": [
+        "pnpm@9.1.0",
+        "install",
+        "--no-frozen-lockfile",
+        "--no-color"
+      ],
+      "exit": 0,
+      "inputsUnchanged": true,
+      "lockSha256": "dbd7b496dc314e2bf3f7b05bc1aa518571c7f3da90bfe4b2d263642ebcfc549d"
+    },
+    {
+      "phase": "after",
+      "mode": "frozen",
+      "command": [
+        "pnpm@9.1.0",
+        "install",
+        "--frozen-lockfile",
+        "--no-color"
+      ],
+      "exit": 0,
+      "inputsUnchanged": true,
+      "lockSha256": "c10e5b055fe195da80c6f12de8ac65a01ae40c5a43fd7a7704435cd9d446fbae"
+    },
+    {
+      "phase": "after",
+      "mode": "normal",
+      "command": [
+        "pnpm@9.1.0",
+        "install",
+        "--no-frozen-lockfile",
+        "--no-color"
+      ],
+      "exit": 0,
+      "inputsUnchanged": true,
+      "lockSha256": "c10e5b055fe195da80c6f12de8ac65a01ae40c5a43fd7a7704435cd9d446fbae"
+    }
+  ]
+}
