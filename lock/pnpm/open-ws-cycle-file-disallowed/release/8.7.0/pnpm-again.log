@@ -1,0 +1,7 @@
+Scope: all 3 workspace projects
+ WARN  There are cyclic workspace dependencies: <tmp>/project/packages/a, <tmp>/project/packages/b
+Progress: resolved 1, reused 0, downloaded 0, added 0
+ ERR_PNPM_CANNOT_RESOLVE_WORKSPACE_PROTOCOL  Cannot resolve workspace protocol of dependency "b" because this dependency is not installed. Try running "pnpm install".
+pnpm 8.7.0, node v24.19.0, 2026-10-08T16:03:00.259Z
+exit=1
+no lock written

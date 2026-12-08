@@ -276,6 +276,27 @@ The last step leaves out the copies of pnpm's own registry documents (pnpm, @pnp
 81 MB, that the export adds to the scenarios that pin a pnpm release: every release's replay of every scenario is the
 same without them.
 
+pnpm 8 (the 58 releases 8.0.0 to 8.15.9; 8.0.0 - 8.3.0 under Node 18.20.8, which they need to fetch, the rest under
+Node 24.19.0) was swept later, with 9.0.0 and the 11.2.2 control, from a pristine copy, and added to the export
+above without it: `--add-only --min <release> --max <release>` adds the window's outcomes and rewrites nothing an
+earlier export wrote (a range line joins the scenario's `releases`, or the `releases` of the `release/<first>/` that
+writes the same files, which keeps its name; any other outcome is a new `release/<first>/`; the created list gains
+the window's `http/` additions). `pnpm-export-check.js --add-only` checks that every changed file is a `releases`
+file that only gained lines; `--release-line` names the releases a `releases` file may name. Only 8.6.2 - 8.15.9 is
+exported: the port refuses 8.0.0 - 8.5.1, and 8.6.0 - 8.6.1 (lockfile '6.1') waits for its own batch.
+
+```bash
+SC=$PWD/scratch/pristine/lock/pnpm X=scratch/pnpm8-export N18=$PWD/pm/node/v18.20.8/bin/node
+C="--from sweep/pnpm --scenarios $SC --pm pm/pnpm --out $X/cross --shared $X/shared --jobs 8"
+node bin/pnpm-export-cross.js $C --releases 8.0.0,8.1.0,8.1.1,8.2.0,8.3.0 --node $N18
+node bin/pnpm-export-cross.js $C --releases-file $X/releases-8.3.1-8.15.9.txt --node $NODE
+node bin/sweep-export-pnpm.js --sweep sweep/pnpm --cross $X/cross --fixtures fixtures/lock/pnpm --sweep-scenarios $SC \
+  --add-only --min 8.6.2 --max 8.15.9 --created-list fixtures/record/sweep/exported/pnpm.txt \
+  --report inventory/export-pnpm8-report.txt
+node bin/pnpm-export-check.js fixtures/lock/pnpm <lock/pnpm before the export> fixtures/record/sweep/exported/pnpm.txt \
+  sweep/pnpm --add-only --release-line <rewrite>/rewrite-javascript/src/main/resources/org/openrewrite/javascript/internal/lock/pnpm/pnpm-releases.txt
+```
+
 `sweep/pnpm/_repeat/<n>/` hold second runs (`sweep-pnpm.js --out sweep/pnpm/_repeat/<n> --shared sweep/pnpm`): of
 the control (2), and of some scenarios under some 11.0 and 10.28 - 10.33 releases (3, 4). A cell whose second run
 ended otherwise is left out of the export.
@@ -318,7 +339,8 @@ The rules every export follows:
   file is never touched.
 - The export removes what the last one wrote first: every scenario's `releases` and `release/`, and the files the
   created list names (`--created-list` names the last list, and the export writes the new one there; npm's
-  `refresh.sh` does both for `sweep-export.js`).
+  `refresh.sh` does both for `sweep-export.js`). pnpm's `--add-only` removes nothing: it adds a window of releases
+  to the export in `lock/`, which a later full export removes with the rest unless its sweep holds the window too.
 - Left out: Bun's undecided cells (a harness error, a run killed in a phase the replays read, an outcome that differs
   between the passes, a request the stub could not answer) and pnpm's cells whose outcome varied between runs
   (`--unstable`, `--repeats`) or whose cross phase no real run checks; that release is not replayed for the scenario.

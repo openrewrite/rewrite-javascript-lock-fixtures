@@ -39,6 +39,9 @@
 // edit ends well without writing a lock where the scenario's lock is (no expect line says that).
 //
 // Expect lines, for a phase that is not the lock byte for byte (the kinds PnpmScenarioTest knows):
+//   - a phase over a lock the release ignores (its log warns `Ignoring broken lockfile`; pnpm 8 over a lockfile v9),
+//     whatever it does next: `malformed`, as the engine refuses a lock pnpm discards, unless the scenario's own line is
+//     a cannot-know, which the engine meets first;
 //   - the release asked for another pnpm's tarball (packageManager, devEngines.packageManager), which the sweep
 //     refuses: `cannot-know the pnpm release that installs the project: pnpm <release> ...`, `exact-or` it where the
 //     phase still wrote a lock the second install keeps;
@@ -54,15 +57,29 @@
 //     ran on (<errno>)`; any other message: `pm-fails <message>`, cut where it names a scratch path; nothing printed: a
 //     bare `pm-fails`. A run killed after printing its error and staying silent (it never ends) is classified by that
 //     error;
-//   - a written lock where the recording's line is `not-reproduced` or `malformed`: that line; `cannot-know`: `exact-or`
-//     it where the second install keeps the lock;
+//   - a written lock where the recording's line is `not-reproduced`, or `malformed` where the release ignores the lock
+//     too (its log warns `Ignoring broken lockfile`): that line; `cannot-know`: `exact-or` it where the second install
+//     keeps the lock;
 //   - a written lock the second install rewrites or rejects: `second-install-rejects`, with pnpm's code when it
 //     rejected it with one.
+//
+// --add-only --min <release> --max <release>: adds the outcomes of the swept releases from --min to --max (the window)
+// to an export already in --fixtures, removing and rewriting nothing an earlier export wrote, for a sweep that holds the
+// window's releases and the baselines but not the releases of the export in --fixtures (pnpm 8 beside an export of
+// 9.0.0 - 12.12.1). Each window release's outcome is computed as above, from the window's cells and the baseline's;
+// ranges run over the window's swept releases. A window outcome that is the baseline's adds its range lines to
+// <scenario>/releases; one that writes what an existing release/<first>/ holds (every file but releases,
+// recorded-with and the logs, the exits recorded-with names, and the second installs' exits and outcomes the logs end
+// with) adds them to that directory's releases, which keeps its name (PnpmScenarioTest reads every directory under
+// release/ whatever its name); any other outcome is a new release/<its first window release>/. A range line is
+// inserted before the first existing line that starts after it, and not added again where the file has it. Only a
+// scenario the export in --fixtures exported (it has a releases file) is added to; the created list keeps its files
+// and gains the window's additions to http/ and http-url/, which never overwrite a file.
 //
 // Usage: node sweep-export-pnpm.js --sweep <sweep>/pnpm --cross <pnpm-export-cross.js out> --fixtures <copy of lock/pnpm>
 //          --created-list <file> --report <file> [--unstable <sweep>/pnpm/_report/unstable.txt]
 //          [--repeats <dir>,<dir>] [--sweep-scenarios <the sweep's --scenarios>] [--shared <dir>,<dir>] [--pm <pm/pnpm>]
-//          [--baseline 11.2.2] [--only <regex>] [--dry]
+//          [--baseline 11.2.2] [--only <regex>] [--dry] [--add-only --min <release> --max <release>]
 const fs = require('fs')
 const path = require('path')
 const crypto = require('crypto')
@@ -104,9 +121,42 @@ const write = (f, data) => {
   fs.mkdirSync(path.dirname(f), { recursive: true })
   fs.writeFileSync(f, data)
 }
+const writeFile = write
 const isDir = d => fs.existsSync(d) && fs.statSync(d).isDirectory()
 
-const master = fs.readdirSync(SWEEP).filter(v => /^\d+\.\d+\.\d+$/.test(v)).sort(cmp)
+// what an outcome directory under release/ says a release writes, from its files by path: every file but releases,
+// recorded-with and the logs, the exits recorded-with names, and the exit and outcome each second install's log ends
+// with; the same for two outcomes exactly where the export would write them the same but for the release, Node and
+// clock it names
+const projection = files => {
+  const out = []
+  for (const [f, data] of [...files].sort((a, b) => a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0)) {
+    const text = Buffer.isBuffer(data) ? data.toString('utf8') : String(data)
+    if (f === 'recorded-with') out.push(`${f}: ${text.split('\n').filter(l => /^(before|again|cross) exit=/.test(l)).join(' / ')}`)
+    else if (f === 'pnpm-again.log' || f === 'pnpm-cross-again.log') out.push(`${f}: ${text.trimEnd().split('\n').slice(-2).join(' / ')}`)
+    else if (f !== 'releases' && !f.endsWith('.log')) out.push(`${f}=${crypto.createHash('sha1').update(data).digest('hex')}`)
+  }
+  return out.join('\n')
+}
+
+// range lines added to a releases file: each before the first line that starts after it, none the file already has
+const addRanges = (file, spans) => {
+  const text = read(file) || ''
+  const lines = text.split('\n').filter((l, i, a) => !(i === a.length - 1 && l === ''))
+  for (const span of spans) {
+    if (lines.some(l => l.trim() === span)) continue
+    const at = lines.findIndex(l => /^\d+\.\d+\.\d+/.test(l.trim()) && cmp(l.trim().split(/\s/)[0], span.split(' ')[0]) > 0)
+    lines.splice(at < 0 ? lines.length : at, 0, span)
+  }
+  const next = lines.join('\n') + (lines.length ? '\n' : '')
+  if (next !== text) write(file, next)
+}
+
+const ADD_ONLY = process.argv.includes('--add-only')
+if (ADD_ONLY && !(arg('min') && arg('max'))) throw new Error('--add-only needs --min and --max')
+// every swept release; the releases exported, all of them or the window's
+const all = fs.readdirSync(SWEEP).filter(v => /^\d+\.\d+\.\d+$/.test(v)).sort(cmp)
+const master = ADD_ONLY ? all.filter(v => cmp(v, arg('min')) >= 0 && cmp(v, arg('max')) <= 0) : all
 // --only <regex>: a subset of the scenarios, to try the export out
 const ONLY = arg('only') ? new RegExp(arg('only')) : null
 const scenarios = fs.readdirSync(FIXTURES, { withFileTypes: true })
@@ -117,7 +167,9 @@ const scenarios = fs.readdirSync(FIXTURES, { withFileTypes: true })
 // export writes only what this sweep says
 const created = []
 const createdFile = f => created.push(path.join('lock', 'pnpm', path.relative(FIXTURES, f)))
-if (CREATED_LIST && fs.existsSync(CREATED_LIST) && !DRY) {
+if (ADD_ONLY && CREATED_LIST && fs.existsSync(CREATED_LIST)) {
+  created.push(...fs.readFileSync(CREATED_LIST, 'utf8').split('\n').filter(Boolean))
+} else if (CREATED_LIST && fs.existsSync(CREATED_LIST) && !DRY) {
   for (const rel of fs.readFileSync(CREATED_LIST, 'utf8').split('\n').filter(Boolean)) {
     if (rel.startsWith('lock/pnpm/')) fs.rmSync(path.join(FIXTURES, rel.slice('lock/pnpm/'.length)), { force: true })
   }
@@ -159,7 +211,7 @@ if (UNSTABLE && fs.existsSync(UNSTABLE)) {
     if (f.length === 1) unstableScenarios.add(f[0])
     else if (f[1] === 'errors' && /^\d+\.\d+\.\d+\.\.\d+\.\d+\.\d+$/.test(f[2])) {
       const [from, to] = f[2].split('..')
-      for (const r of master) if (cmp(r, from) >= 0 && cmp(r, to) <= 0) varied(r, f[0], `its error varies between runs (${path.basename(UNSTABLE)})`)
+      for (const r of all) if (cmp(r, from) >= 0 && cmp(r, to) <= 0) varied(r, f[0], `its error varies between runs (${path.basename(UNSTABLE)})`)
     }
   }
 }
@@ -312,6 +364,10 @@ const classify = ({ c, ph, base, rootExpect, scenario, release }) => {
     const line = `cannot-know the pnpm release that installs the project: pnpm ${over[1]}, which this release downloads and hands the install over to`
     return exit === 0 && lock != null && again === 'lock unchanged' ? `exact-or ${line}` : line
   }
+  if (kind !== 'malformed' && kind !== 'cannot-know' && /Ignoring broken lockfile/.test(logOf(c, ph) || '')) {
+    rule('ignored-lock', 'a release that ignores the lock it installs over (its log warns `Ignoring broken lockfile`; pnpm 8 over a lockfile v9) is malformed whatever it does next, as a lock the recording release ignores is', scenario, `${release} ${ph}`)
+    return 'malformed lock the release does not read (pnpm ignores the lock and resolves from scratch)'
+  }
   if (exit !== 0) {
     const errors = c.r.errors[ph] || []
     const baseExit = base.r.exits[ph]
@@ -370,7 +426,11 @@ const classify = ({ c, ph, base, rootExpect, scenario, release }) => {
     if (rest !== message.trim()) rule('cut', 'a message an expect line names is cut where it names a path of the machine pnpm ran on', scenario, `${release} ${ph}: ${rest.slice(0, 80)}`)
     return `pm-fails ${rest}`
   }
-  if (kind === 'not-reproduced' || kind === 'malformed') return rootExpect
+  if (kind === 'not-reproduced') return rootExpect
+  if (kind === 'malformed') {
+    if (/Ignoring broken lockfile/.test(logOf(c, ph) || '')) return rootExpect
+    rule('malformed-read', 'a scenario whose recording release ignores its lock as malformed keeps that line only for the releases that ignore it too (pnpm 8 reads a lockfile v6): the others are held to the lock they wrote', scenario, `${release} ${ph}`)
+  }
   if (kind === 'cannot-know') return again === 'lock unchanged' || again == null ? `exact-or ${rootExpect}` : rootExpect
   if (lock == null) {
     rule('no-lock', 'an install that ends well but writes no lock where the scenario\'s lock is (its lock-dir, or the root) has no expect line the tests know: the cell is left out', scenario, `${release} ${ph}`)
@@ -464,10 +524,43 @@ const main = () => {
   const notAdded = new Set()
   let exported = 0
   let groupsWritten = 0
+  const addedTo = { releases: 0, merged: 0, created: 0 }
+
+  // a cell of the release in the scenario, with its expect lines and outcome key, or why it is left out
+  const evaluate = (r, scenario, base, rootExpect) => {
+    const v = variedCells.get(`${r} ${scenario}`)
+    if (v) {
+      rule('varied-cell', 'a cell whose outcome varied between runs of its release is left out', scenario, `${r}: ${v}`)
+      return { leftOut: `varied between runs: ${v}` }
+    }
+    const m = loadMerged(r, scenario)
+    if (!m.cell) return { leftOut: m.leftOut }
+    const c = m.cell
+    if (c.reuse) {
+      reuseHeld[c.reuse]++
+      if (c.reuse === 'did not hold') reuseBroken.push(`${r} ${scenario}`)
+    }
+    const requests = requestsOf(c)
+    const unserved = requests.filter(q => RUN_REPLAYED.has(q.phase) && / (unserved|stub-error|tarball absent)\b/.test(q.line))
+    if (unserved.length) {
+      rule('unserved', 'a cell in whose replayed phases the stub could not answer a request (a registry of the recording machine with no recording of the package, or a tarball of a package the recording made up, which pnpm 8 downloads) is left out', scenario, `${r}: ${unserved[0].line.slice(0, 120)}`)
+      return { leftOut: `the stub could not answer: ${unserved[0].line.slice(0, 160)}` }
+    }
+    c.requests = requests
+    const expect = classify({ c, ph: 'after', base, rootExpect, scenario, release: r })
+    const expectCross = classify({ c, ph: 'cross', base, rootExpect, scenario, release: r })
+    const unsaid = [expect, expectCross].find(x => x && x.startsWith(LEAVE))
+    if (unsaid) return { leftOut: unsaid.slice(LEAVE.length) }
+    const failed = read(path.join(c.at.after, 'after-lock-written-on-failure'))
+    c.expect = expect
+    c.expectCross = expectCross
+    c.key = sha(JSON.stringify([PHASES.map(ph => c.wrote[ph]), sha(failed), expect, expectCross]))
+    return { cell: c }
+  }
 
   for (const scenario of scenarios) {
     const dir = path.join(FIXTURES, scenario)
-    if (!DRY) {
+    if (!DRY && !ADD_ONLY) {
       fs.rmSync(path.join(dir, 'release'), { recursive: true, force: true })
       fs.rmSync(path.join(dir, 'releases'), { force: true })
     }
@@ -507,65 +600,68 @@ const main = () => {
       continue
     }
     const rootExpect = (read(path.join(dir, 'expect')) || '').trim() || null
+    let baseOwn = null
+    if (ADD_ONLY) {
+      // the baseline is outside the window: its outcome is computed as the window's are, and must not be left out
+      baseOwn = evaluate(baseline, scenario, base, rootExpect)
+      if (!baseOwn.cell) {
+        scenarioOut(`the release that recorded it (${baseline}) is left out: ${baseOwn.leftOut}`)
+        continue
+      }
+      if (!fs.existsSync(path.join(dir, 'releases'))) {
+        scenarioOut('the export in the fixtures left it out (it has no releases file)')
+        continue
+      }
+    }
     const groups = new Map()
     const cells = []
     for (const r of master) {
-      const v = variedCells.get(`${r} ${scenario}`)
-      if (v) {
-        leave(scenario, r, `varied between runs: ${v}`)
-        rule('varied-cell', 'a cell whose outcome varied between runs of its release is left out', scenario, `${r}: ${v}`)
+      const e = evaluate(r, scenario, base, rootExpect)
+      if (!e.cell) {
+        leave(scenario, r, e.leftOut)
         continue
       }
-      const m = loadMerged(r, scenario)
-      if (!m.cell) {
-        leave(scenario, r, m.leftOut)
-        continue
-      }
-      const c = m.cell
-      if (c.reuse) {
-        reuseHeld[c.reuse]++
-        if (c.reuse === 'did not hold') reuseBroken.push(`${r} ${scenario}`)
-      }
-      const requests = requestsOf(c)
-      const unserved = requests.filter(q => RUN_REPLAYED.has(q.phase) && / (unserved|stub-error)\b/.test(q.line))
-      if (unserved.length) {
-        leave(scenario, r, `the stub could not answer: ${unserved[0].line.slice(0, 160)}`)
-        rule('unserved', 'a cell in whose replayed phases the stub could not answer a request (a registry of the recording machine with no recording of the package) is left out', scenario, `${r}: ${unserved[0].line.slice(0, 120)}`)
-        continue
-      }
-      c.requests = requests
-      const expect = classify({ c, ph: 'after', base, rootExpect, scenario, release: r })
-      const expectCross = classify({ c, ph: 'cross', base, rootExpect, scenario, release: r })
-      const unsaid = [expect, expectCross].find(x => x && x.startsWith(LEAVE))
-      if (unsaid) {
-        leave(scenario, r, unsaid.slice(LEAVE.length))
-        continue
-      }
+      const c = e.cell
       cells.push(c)
-      const failed = read(path.join(c.at.after, 'after-lock-written-on-failure'))
-      const key = sha(JSON.stringify([PHASES.map(ph => c.wrote[ph]), sha(failed), expect, expectCross]))
-      c.expect = expect
-      c.expectCross = expectCross
-      c.key = key
-      if (!groups.has(key)) groups.set(key, { first: c, releases: [] })
-      groups.get(key).releases.push(r)
+      if (!groups.has(c.key)) groups.set(c.key, { first: c, releases: [] })
+      groups.get(c.key).releases.push(r)
     }
-    const baseKey = (cells.find(c => c.r.release === baseline) || {}).key
+    const baseKey = ADD_ONLY ? baseOwn.cell.key : (cells.find(c => c.r.release === baseline) || {}).key
     if (!baseKey) {
       for (const r of master) if (cells.some(c => c.r.release === r)) leave(scenario, r, 'the release that recorded it is left out')
       report.push(`${scenario}  not exported: the release that recorded it (${baseline}) is left out`)
       continue
     }
+    if (ADD_ONLY && !cells.length) continue
     exported++
     for (const c of cells) perRelease[c.r.release][c.key === baseKey ? 'root' : 'other']++
-    write(path.join(dir, 'releases'), ranges(groups.get(baseKey).releases).join('\n') + '\n')
+    if (ADD_ONLY && groups.has(baseKey)) {
+      const spans = ranges(groups.get(baseKey).releases)
+      addRanges(path.join(dir, 'releases'), spans)
+      addedTo.releases++
+      report.push(`${scenario}  releases  + [${spans.join(', ')}]`)
+    } else if (!ADD_ONLY) {
+      write(path.join(dir, 'releases'), ranges(groups.get(baseKey).releases).join('\n') + '\n')
+    }
     const recordedAt = (recorded.split('\n')[0].match(/, (\d{4}-\d{2}-\d{2}T[0-9:.]+Z)\s*$/) || [])[1] || '-'
+    // the existing outcomes under release/, by what they write
+    const existing = new Map()
+    if (ADD_ONLY && isDir(path.join(dir, 'release'))) {
+      for (const label of fs.readdirSync(path.join(dir, 'release')).sort()) {
+        const gdir = path.join(dir, 'release', label)
+        if (!isDir(gdir)) continue
+        const p = projection(new Map(tree(gdir).map(f => [f, fs.readFileSync(path.join(gdir, f))])))
+        if (!existing.has(p)) existing.set(p, label)
+      }
+    }
     for (const [key, g] of groups) {
       const c = g.first
       if (key === baseKey) continue
       const label = c.r.release
       const gdir = path.join(dir, 'release', label)
       const spans = ranges(g.releases)
+      const outcome = new Map()
+      const write = (f, data) => outcome.set(path.relative(gdir, f), data)
       write(path.join(gdir, 'releases'), spans.join('\n') + '\n')
       const exit = ph => c.r.exits[ph] === undefined ? '-' : c.r.exits[ph]
       const node = (String(c.r.node).match(/v\d+\.\d+\.\d+/) || ['-'])[0]
@@ -613,14 +709,20 @@ const main = () => {
       if (c.r.exits['cross-again'] !== undefined && !c.crossAgainIsAgain) {
         write(path.join(gdir, 'pnpm-cross-again.log'), `${stableLog(logOf(c, 'cross-again'))}pnpm ${label}, node ${node}, ${at['cross-again'] || recordedAt}\nexit=${c.r.exits['cross-again']}\n${c.r.crossAgain}\n`)
       }
-      if (c.expect && c.expect !== 'exact') {
-        write(path.join(gdir, 'expect'), c.expect + '\n')
-        tally('expect', c.expect)
+      if (c.expect && c.expect !== 'exact') write(path.join(gdir, 'expect'), c.expect + '\n')
+      if (c.expectCross && c.expectCross !== 'exact') write(path.join(gdir, 'expect-cross'), c.expectCross + '\n')
+      const same = ADD_ONLY ? existing.get(projection(outcome)) : null
+      if (same) {
+        addRanges(path.join(dir, 'release', same, 'releases'), spans)
+        addedTo.merged++
+        report.push(`${scenario}  release/${same}  + [${spans.join(', ')}]  after: ${c.expect || '-'}  cross: ${c.expectCross || '-'}`)
+        continue
       }
-      if (c.expectCross && c.expectCross !== 'exact') {
-        write(path.join(gdir, 'expect-cross'), c.expectCross + '\n')
-        tally('expect-cross', c.expectCross)
-      }
+      if (ADD_ONLY && fs.existsSync(gdir)) throw new Error(`${scenario}: release/${label} exists and holds another outcome`)
+      for (const [f, data] of outcome) writeFile(path.join(gdir, f), data)
+      if (c.expect && c.expect !== 'exact') tally('expect', c.expect)
+      if (c.expectCross && c.expectCross !== 'exact') tally('expect-cross', c.expectCross)
+      if (ADD_ONLY) addedTo.created++
       groupsWritten++
       report.push(`${scenario}  release/${label}  [${spans.join(', ')}]  after: ${c.expect || '-'}  cross: ${c.expectCross || '-'}`)
     }
@@ -701,7 +803,11 @@ const main = () => {
 
   // ---- the report
   const lines = []
-  lines.push(`pnpm sweep export (${new Date().toISOString().slice(0, 10)}): ${exported} of ${scenarios.length} scenarios exported, ${groupsWritten} other outcomes; ${added.size} files added to http/ and http-url/`)
+  if (ADD_ONLY) {
+    lines.push(`pnpm sweep export, added to the export in the fixtures (${new Date().toISOString().slice(0, 10)}): ${exported} of ${scenarios.length} scenarios got ranges of ${master[0]} .. ${master[master.length - 1]}; outcomes added to releases ${addedTo.releases}, merged into an existing release/ ${addedTo.merged}, new release/ ${addedTo.created}; ${added.size} files added to http/ and http-url/`)
+  } else {
+    lines.push(`pnpm sweep export (${new Date().toISOString().slice(0, 10)}): ${exported} of ${scenarios.length} scenarios exported, ${groupsWritten} other outcomes; ${added.size} files added to http/ and http-url/`)
+  }
   lines.push(`each scenario's baseline is the release that recorded it (recorded-with); ${master.length} releases, ${master[0]} .. ${master[master.length - 1]}`)
   lines.push(`cells whose sweep took the edit phase's outcome for the cross phase, checked by a real cross phase: the reuse held in ${reuseHeld.held}, did not hold in ${reuseHeld['did not hold']}`)
   lines.push('', 'release      recorded-outcome  another  left-out')
@@ -737,13 +843,13 @@ const main = () => {
     fs.mkdirSync(path.dirname(REPORT), { recursive: true })
     fs.writeFileSync(REPORT, lines.join('\n') + '\n')
   }
-  if (CREATED_LIST && !DRY) fs.writeFileSync(CREATED_LIST, created.sort().join('\n') + (created.length ? '\n' : ''))
+  if (CREATED_LIST && !DRY) fs.writeFileSync(CREATED_LIST, [...new Set(created)].sort().join('\n') + (created.length ? '\n' : ''))
   console.log(lines.slice(0, 3).join('\n'))
   console.log(`${new Set(review).size} to review${REPORT ? ` -> ${REPORT}` : ''}`)
 }
 
 // the messages pnpm printed with a code anywhere in the sweep, before any phase is classified
-for (const r of master) {
+for (const r of all) {
   for (const s of fs.readdirSync(path.join(SWEEP, r))) {
     const d = path.join(SWEEP, r, s)
     if (!isDir(d)) continue
@@ -757,7 +863,7 @@ for (const r of master) {
 {
   const lookups = new Map()
   for (const s of scenarios) {
-    for (const r of master) {
+    for (const r of all) {
       const m = loadMerged(r, s)
       if (!m.cell) continue
       for (const ph of ['after', 'cross']) {
