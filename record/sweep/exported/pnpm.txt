@@ -1,3 +1,4 @@
+lock/pnpm/open-config-dependencies-string-bad-named-registry/http/abbrev
 lock/pnpm/open-global-setting/http/abbrev
 lock/pnpm/open-peer-rules-ignore-missing/http/@isaacs/testing-peer-dep-conflict-chain-a
 lock/pnpm/open-peer-rules-ignore-missing/http/@isaacs/testing-peer-dep-conflict-chain-b

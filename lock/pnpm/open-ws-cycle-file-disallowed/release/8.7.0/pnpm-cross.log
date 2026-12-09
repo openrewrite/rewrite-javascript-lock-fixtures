@@ -1,0 +1,5 @@
+Scope: all 3 workspace projects
+ WARN  There are cyclic workspace dependencies: <tmp>/project/packages/a, <tmp>/project/packages/b
+ WARN  Ignoring broken lockfile at <tmp>/project: Lockfile <tmp>/project/pnpm-lock.yaml not compatible with current pnpm
+Progress: resolved 1, reused 0, downloaded 0, added 0
+ ERR_PNPM_CANNOT_RESOLVE_WORKSPACE_PROTOCOL  Cannot resolve workspace protocol of dependency "b" because this dependency is not installed. Try running "pnpm install".

@@ -1,0 +1,23 @@
+lockfileVersion: '6.0'
+
+settings:
+  autoInstallPeers: true
+  excludeLinksFromLockfile: false
+
+dependencies:
+  '@isaacs/testing-peer-deps-c':
+    specifier: '*'
+    version: 1.2.3
+  wrappy:
+    specifier: '>=1.0.0 <1.0.2'
+    version: 1.0.0
+
+packages:
+
+  /@isaacs/testing-peer-deps-c@1.2.3:
+    resolution: {integrity: sha512-sq2Bc2XsWCrvCm1Hw+hVEd9oadnsb7T/91v3OwtLx0KMqinj6ncn6p4uixsB6dZuC+sHJlFHZjbnB4crfeVSgw==}
+    dev: false
+
+  /wrappy@1.0.0:
+    resolution: {integrity: sha512-3y8PlpIQuv3/g9rN12ffm6FrWo+fCLlt8mtAruKSVgnPgdV4SoxOF8qmJ+6BXjsfDFe/EMUGFWjCu2dImNHjBQ==}
+    dev: false

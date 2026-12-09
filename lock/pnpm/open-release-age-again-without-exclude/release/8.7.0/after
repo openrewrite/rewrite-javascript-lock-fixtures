@@ -1,0 +1,24 @@
+lockfileVersion: '6.0'
+
+settings:
+  autoInstallPeers: true
+  excludeLinksFromLockfile: false
+
+dependencies:
+  '@cuple/client':
+    specifier: ^2.3.0
+    version: 2.3.1
+  is-number:
+    specifier: 7.0.0
+    version: 7.0.0
+
+packages:
+
+  /@cuple/client@2.3.1:
+    resolution: {integrity: sha512-mmZS03miogM1X4uPFlHYIwBPN+Jqj7ezpATiNsQWa2Sn6L9Y0vppPHmLTh5pIXI2oMQ7EfBjawQDITN6w+/wmg==}
+    dev: false
+
+  /is-number@7.0.0:
+    resolution: {integrity: sha512-41Cifkg6e8TylSpdtTpeLVMqvSBEVzTttHvERD741+pnZ8ANv0004MRL43QKPDlK9cGvNp6NZWZUBlbGXYxxng==}
+    engines: {node: '>=0.12.0'}
+    dev: false
