@@ -1,0 +1,25 @@
+ERROR  unexpected end of the stream within a flow collection (4:1)
+
+ 1 | autoInstallPeers: true
+ 2 | packages:
+ 3 |   - [packages/*
+ 4 | 
+-----^
+
+pnpm: unexpected end of the stream within a flow collection (4:1)
+
+ 1 | autoInstallPeers: true
+ 2 | packages:
+ 3 |   - [packages/*
+ 4 | 
+-----^
+    at generateError (/Users/greg/tmp/pnpm8-audit/work/pm/pnpm/8.6.0/package/dist/pnpm.cjs:20740:14)
+    at throwError (/Users/greg/tmp/pnpm8-audit/work/pm/pnpm/8.6.0/package/dist/pnpm.cjs:20743:13)
+    at readFlowCollection (/Users/greg/tmp/pnpm8-audit/work/pm/pnpm/8.6.0/package/dist/pnpm.cjs:21172:7)
+    at composeNode (/Users/greg/tmp/pnpm8-audit/work/pm/pnpm/8.6.0/package/dist/pnpm.cjs:21591:135)
+    at readBlockMapping (/Users/greg/tmp/pnpm8-audit/work/pm/pnpm/8.6.0/package/dist/pnpm.cjs:21355:16)
+    at composeNode (/Users/greg/tmp/pnpm8-audit/work/pm/pnpm/8.6.0/package/dist/pnpm.cjs:21591:82)
+    at readBlockSequence (/Users/greg/tmp/pnpm8-audit/work/pm/pnpm/8.6.0/package/dist/pnpm.cjs:21300:9)
+    at composeNode (/Users/greg/tmp/pnpm8-audit/work/pm/pnpm/8.6.0/package/dist/pnpm.cjs:21591:41)
+    at readBlockMapping (/Users/greg/tmp/pnpm8-audit/work/pm/pnpm/8.6.0/package/dist/pnpm.cjs:21398:15)
+    at composeNode (/Users/greg/tmp/pnpm8-audit/work/pm/pnpm/8.6.0/package/dist/pnpm.cjs:21591:82)

@@ -1,0 +1,5 @@
+WARN  Unsupported platform: wanted: {"cpu":["any"],"os":["win32"],"libc":["any"]} (current: {"os":"darwin","cpu":"arm64","libc":"unknown"})
+Done in <time>
+pnpm 8.6.0, node v24.19.0, 2026-10-08T16:01:34.000Z
+exit=0
+lock unchanged

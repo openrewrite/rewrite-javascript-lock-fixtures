@@ -1,0 +1,5 @@
+WARN  Unsupported engine: wanted: {"node":"<10"} (current: {"node":"v24.19.0","pnpm":"8.6.0"})
+Done in <time>
+pnpm 8.6.0, node v24.19.0, 2026-10-08T16:02:09.194Z
+exit=0
+lock changed
