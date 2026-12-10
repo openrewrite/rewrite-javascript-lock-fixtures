@@ -1,0 +1,1 @@
+malformed lock the release does not read (pnpm ignores the lock and resolves from scratch)

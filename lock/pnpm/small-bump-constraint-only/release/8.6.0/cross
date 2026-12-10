@@ -1,0 +1,16 @@
+lockfileVersion: '6.1'
+
+settings:
+  autoInstallPeers: true
+  excludeLinksFromLockfile: false
+
+dependencies:
+  wrappy:
+    specifier: ^1.0.0
+    version: 1.0.0
+
+packages:
+
+  /wrappy@1.0.0:
+    resolution: {integrity: sha512-3y8PlpIQuv3/g9rN12ffm6FrWo+fCLlt8mtAruKSVgnPgdV4SoxOF8qmJ+6BXjsfDFe/EMUGFWjCu2dImNHjBQ==}
+    dev: false
