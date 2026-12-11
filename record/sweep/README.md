@@ -297,6 +297,28 @@ node bin/pnpm-export-check.js fixtures/lock/pnpm <lock/pnpm before the export> f
   sweep/pnpm --add-only --release-line <rewrite>/rewrite-javascript/src/main/resources/org/openrewrite/javascript/internal/lock/pnpm/pnpm-releases.txt
 ```
 
+pnpm 11.28.7 - 11.29.1, published after the export of 9.0.0 - 12.12.1, were swept the same way, with the 11.2.2
+control and the 11.28.5 baseline, and added with `--add-only --min 11.28.7 --max 11.29.1`. A range of that export
+ending at 12.12.1 names them under node-semver although no sweep ran them, so `pnpm-carve-window.js` then rewrites the
+earlier lines: it leaves out of each line the window releases another outcome of the scenario now holds (or none
+does), as runs over the release line, and drops a line the export added where the file's other lines name its
+releases already.
+
+```bash
+S="--scenarios $SC --pm pm/pnpm --node $NODE --jobs 8"
+node bin/sweep-pnpm.js $S --out sweep/pnpm --releases 11.2.2 --cross always
+node bin/sweep-pnpm.js $S --out sweep/pnpm --releases 11.28.5,11.28.7,11.28.8,11.28.9,11.28.10,11.28.11,11.28.12,11.28.13,11.29.0,11.29.1
+cp -cR fixtures/lock/pnpm scratch/lock-before/pnpm
+node bin/pnpm-export-cross.js --from sweep/pnpm --scenarios $SC --pm pm/pnpm --out $X/cross --shared $X/shared \
+  --releases 11.28.7,11.28.8,11.28.9,11.28.10,11.28.11,11.28.12,11.28.13,11.29.0,11.29.1 --node $NODE --jobs 8
+node bin/sweep-export-pnpm.js --sweep sweep/pnpm --cross $X/cross --fixtures fixtures/lock/pnpm --sweep-scenarios $SC \
+  --add-only --min 11.28.7 --max 11.29.1 --created-list fixtures/record/sweep/exported/pnpm.txt \
+  --report inventory/export-pnpm11-report.txt
+node bin/pnpm-carve-window.js --fixtures fixtures/lock/pnpm --before scratch/lock-before/pnpm \
+  --release-line <rewrite>/rewrite-javascript/src/main/resources/org/openrewrite/javascript/internal/lock/pnpm/pnpm-releases.txt \
+  --window 11.28.7,11.29.1
+```
+
 `sweep/pnpm/_repeat/<n>/` hold second runs (`sweep-pnpm.js --out sweep/pnpm/_repeat/<n> --shared sweep/pnpm`): of
 the control (2), and of some scenarios under some 11.0 and 10.28 - 10.33 releases (3, 4). A cell whose second run
 ended otherwise is left out of the export.
