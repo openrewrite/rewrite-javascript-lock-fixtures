@@ -122,6 +122,29 @@ node bin/npm-extend-releases.js --sweep sweep/npm --fixtures fixtures/lock/npm \
   --packument inventory/npm-packument.json --releases 11.21.1
 ```
 
+### The release watch
+
+`.github/workflows/npm-release-watch.yml` runs the two commands above for each new npm patch release, daily and on
+demand. `npm-release-watch.js detect` picks the stable releases published after the newest release a `releases` file
+names. A new minor or major opens an issue: it needs the full sweep. For each patch it sweeps the release and its
+predecessor on a `macos-15` runner, in the working directory above, then runs `npm-extend-releases.js` for each,
+oldest first.
+
+- Every cell has its predecessor's outcome: a draft PR here, "Extend npm outcomes to X", from the branch
+  `npm-release-watch/<releases>`, and a draft PR in openrewrite/rewrite that adds the release to `npm-releases.txt`,
+  widens `NpmReleases.PROVEN` and pins `lockFixturesCommit` to this PR's head (`npm-release-watch.js rewrite`).
+- Any cell differs: an issue naming the release and the scenarios. No PR.
+
+A release with an open branch or issue of that name is left for a person. Nothing is pushed to `main` or merged.
+
+The openrewrite/rewrite PR needs the secret `REWRITE_PR_TOKEN`: a fine-grained token with contents and pull requests
+write on openrewrite/rewrite. Without it the run warns and opens the fixtures PR only.
+
+`dry-run` (dispatch) stops after detection and writes the plan to the run's summary; a pull request that changes the
+workflow or `npm-release-watch.js` runs that dry run. `version` names releases to sweep, comma-separated, such as a
+backport published before the newest named release: 10.9.10 and 10.9.11 came out alongside 12.2.2 and 12.2.3 and no
+sweep has run them.
+
 ## Yarn Berry
 
 All 83 releases 2.1.0 to 4.18.1, each the single file corepack downloads, run as corepack runs it: Yarn 4 under the

@@ -1,0 +1,234 @@
+name: npm release watch
+
+on:
+  schedule:
+    - cron: '23 7 * * *'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: npm releases to sweep, comma-separated (default those published after the newest the fixtures name)
+        required: false
+      dry-run:
+        description: Stop after detection and print what would run
+        type: boolean
+        default: false
+  # A workflow can be dispatched only from the default branch, so a change to this one is tried here, detection only
+  pull_request:
+    paths:
+      - .github/workflows/npm-release-watch.yml
+      - record/sweep/npm-release-watch.js
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: npm-release-watch
+  cancel-in-progress: false
+
+jobs:
+  detect:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    outputs:
+      patches: ${{ steps.plan.outputs.patches }}
+      releases: ${{ steps.plan.outputs.releases }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      DRY_RUN: ${{ github.event_name == 'pull_request' || inputs.dry-run }}
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - id: plan
+        run: |
+          curl -sf https://registry.npmjs.org/npm -o "$RUNNER_TEMP/npm-packument.json"
+          node record/sweep/npm-release-watch.js detect --fixtures lock/npm \
+            --packument "$RUNNER_TEMP/npm-packument.json" ${VERSION:+--version "$VERSION"} > "$RUNNER_TEMP/plan.json"
+          cat "$RUNNER_TEMP/plan.json"
+          # a release whose sweep already opened a PR or an issue waits for a person
+          patches=""
+          for r in $(jq -r '.patches[].release' "$RUNNER_TEMP/plan.json"); do
+            if git ls-remote --exit-code --heads origin "npm-release-watch/$r" > /dev/null ||
+               [ -n "$(gh issue list --state open --search "\"$r\" in:title" --json number -q '.[].number')" ]; then
+              echo "npm $r: already in a PR or an issue"
+            else
+              patches="$patches $r"
+            fi
+          done
+          patches="${patches# }"
+          releases=$(for r in $patches; do
+            echo "$r"; jq -r --arg r "$r" '.patches[] | select(.release == $r) | .predecessor' "$RUNNER_TEMP/plan.json"
+          done | sort -u -t. -k1,1n -k2,2n -k3,3n | paste -sd, -)
+          others=$(jq -r '.others | join(", ")' "$RUNNER_TEMP/plan.json")
+          {
+            echo "### npm release watch"
+            echo "Newest release the fixtures name: $(jq -r .covered "$RUNNER_TEMP/plan.json")"
+            echo "- patches to sweep: ${patches:-none}"
+            echo "- releases the sweep replays: ${releases:-none}"
+            echo "- new minors or majors (an issue, no sweep): ${others:-none}"
+            if [ "$DRY_RUN" = true ]; then echo "Dry run: nothing swept, opened or pushed."; fi
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "others=$others" >> "$GITHUB_OUTPUT"
+          if [ "$DRY_RUN" != true ]; then
+            echo "patches=$patches" >> "$GITHUB_OUTPUT"
+            echo "releases=$releases" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.plan.outputs.others != '' && env.DRY_RUN != 'true'
+        env:
+          OTHERS: ${{ steps.plan.outputs.others }}
+        run: |
+          for r in ${OTHERS//,/ }; do
+            title="npm $r needs a full sweep"
+            [ -n "$(gh issue list --state open --search "\"$r\" in:title" --json number -q '.[].number')" ] && continue
+            gh issue create --title "$title" --body "npm $r is a new minor or major release. The release watch sweeps
+          patch releases only, so its outcomes need the full npm sweep and export in \`record/sweep/README.md\`, and
+          openrewrite/rewrite needs it added to \`npm-releases.txt\` and \`NpmReleases.PROVEN\` by hand."
+          done
+
+  sweep:
+    needs: detect
+    if: needs.detect.outputs.patches != ''
+    # Apple silicon, as the README's Requirements say. One job: 338 scenarios by two to four releases has run well
+    # under the 6-hour limit on a laptop; if it ever does not, shard with sweep-npm.js --only by scenario prefix.
+    runs-on: macos-15
+    timeout-minutes: 345
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PATCHES: ${{ needs.detect.outputs.patches }}
+      RELEASES: ${{ needs.detect.outputs.releases }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: work
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: work/fixtures
+      - uses: actions/setup-node@v4
+        with:
+          # the Node of the outcomes in lock/
+          node-version: '24.21.0'
+      - uses: actions/cache@v4
+        with:
+          path: work/pm
+          key: npm-pm-${{ needs.detect.outputs.releases }}
+          restore-keys: npm-pm-
+      - uses: actions/cache@v4
+        with:
+          path: work/inventory
+          key: npm-inventory-${{ github.run_id }}
+          restore-keys: npm-inventory-
+      - name: Sweep
+        run: |
+          ln -s fixtures/record/sweep bin
+          mkdir -p pm sweep inventory snap scratch
+          curl -sf https://registry.npmjs.org/npm -o inventory/npm-packument.json
+          IFS=, read -ra releases <<< "$RELEASES"
+          node bin/fetch-pm.js inventory/npm-packument.json pm/npm "${releases[@]}"
+          bash bin/pristine-npm.sh scratch/npm-pristine
+          node bin/sweep-npm.js --scenarios scratch/npm-pristine/npm --pm pm/npm --out sweep/npm --jobs 3 \
+            --releases "$RELEASES"
+          node bin/npm-killed-cells.js sweep/npm inventory/killed-cells.txt
+          bash bin/npm-resweep-killed.sh 3
+      - name: Compare with each predecessor
+        id: compare
+        run: |
+          same=true
+          for r in $PATCHES; do
+            node bin/npm-extend-releases.js --sweep sweep/npm --fixtures fixtures/lock/npm \
+              --packument inventory/npm-packument.json --releases "$r" --dry > "$RUNNER_TEMP/compare-$r.txt" || same=false
+            cat "$RUNNER_TEMP/compare-$r.txt" >> "$RUNNER_TEMP/compare.txt"
+          done
+          cat "$RUNNER_TEMP/compare.txt"
+          echo "same=$same" >> "$GITHUB_OUTPUT"
+      - name: Open an issue for the releases that change an outcome
+        if: steps.compare.outputs.same == 'false'
+        run: |
+          gh issue create -R "$GITHUB_REPOSITORY" --title "npm ${PATCHES// /, } changes lock outcomes" --body "$(
+            echo "The release watch swept npm ${PATCHES// /, } and at least one scenario writes something other than"
+            echo "the release before it on its line. Nothing was extended and no PR was opened: the full export"
+            echo "(\`record/sweep/README.md\`) places these releases."
+            echo
+            echo '```'
+            cat "$RUNNER_TEMP/compare.txt"
+            echo '```'
+            echo
+            echo "Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID")"
+      - name: Open the fixtures PR
+        id: fixtures
+        if: steps.compare.outputs.same == 'true'
+        working-directory: work/fixtures
+        run: |
+          for r in $PATCHES; do
+            node ../bin/npm-extend-releases.js --sweep ../sweep/npm --fixtures lock/npm \
+              --packument ../inventory/npm-packument.json --releases "$r"
+          done
+          if git diff --quiet; then
+            echo "no range ends at a predecessor: nothing to extend"
+            exit 0
+          fi
+          names=$(echo "$PATCHES" | sed 's/ \([^ ]*\)$/ and \1/; s/ \([^ ]* and\)/, \1/g')
+          branch="npm-release-watch/${PATCHES// /-}"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git checkout -b "$branch"
+          git commit -qam "Extend npm outcomes to $names"
+          git push -q origin "$branch"
+          gh pr create --draft --base main --head "$branch" --title "Extend npm outcomes to $names" --body "$(
+            echo "Extends the npm scenarios' outcomes to npm $names with \`record/sweep/npm-extend-releases.js\`."
+            echo "Each new release writes the same lock, or fails the same way, as the release before it on its line"
+            echo "in every scenario, so every range that ended at that release now ends at the new one."
+            echo
+            echo "Swept: ${RELEASES//,/, }. $(git diff --shortstat HEAD~1)."
+            echo
+            echo "Merge with a merge commit, so the commit the openrewrite/rewrite PR pins stays on \`main\`."
+            echo
+            echo "Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID")"
+          {
+            echo "url=$(gh pr view "$branch" --json url -q .url)"
+            echo "sha=$(git rev-parse HEAD)"
+            echo "names=$names"
+          } >> "$GITHUB_OUTPUT"
+      - name: Open the openrewrite/rewrite PR
+        if: steps.fixtures.outputs.sha != ''
+        env:
+          GH_TOKEN: ${{ secrets.REWRITE_PR_TOKEN }}
+          FIXTURES_PR: ${{ steps.fixtures.outputs.url }}
+          FIXTURES_SHA: ${{ steps.fixtures.outputs.sha }}
+          NAMES: ${{ steps.fixtures.outputs.names }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::warning::REWRITE_PR_TOKEN is not set: open the openrewrite/rewrite PR by hand for $FIXTURES_PR"
+            exit 0
+          fi
+          gh repo clone openrewrite/rewrite rewrite -- --depth 1 --filter=blob:none
+          branch="npm-release-watch/${PATCHES// /-}"
+          node bin/npm-release-watch.js rewrite --rewrite rewrite --releases "${PATCHES// /,}" \
+            --fixtures-commit "$FIXTURES_SHA"
+          cd rewrite
+          gh auth setup-git
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git checkout -b "$branch"
+          git commit -qam "Regenerate npm locks as npm $NAMES"
+          git push -q origin "$branch"
+          gh pr create --draft --base main --head "$branch" --title "Regenerate npm locks as npm $NAMES" --body "$(
+            echo "Adds npm $NAMES to \`npm-releases.txt\`, widens \`NpmReleases.PROVEN\` where one is past its end,"
+            echo "and pins \`lockFixturesCommit\` to $FIXTURES_PR, whose sweep found that each writes what the"
+            echo "release before it on its line writes in every recorded scenario."
+            echo
+            echo "Merge the fixtures PR first, with a merge commit."
+            echo
+            echo "Opened by $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID")"
